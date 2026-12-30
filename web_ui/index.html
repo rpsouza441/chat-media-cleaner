@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Media Cleaner</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- ================= ETAPA 1: INÍCIO ================= -->
+  <main id="viewHome" class="home-shell">
+    <div class="app-brand">
+      <span class="app-name">Chat Media Cleaner</span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openUndoModal()">Desfazer movimentação</button>
+    </div>
+
+    <div class="stack-sm">
+      <h1 class="page-title">Analisar fotos</h1>
+      <p class="meta" style="margin:0">
+        Separe cartões, memes e capturas de mensagens sem alterar suas fotos originais durante a análise.
+      </p>
+    </div>
+
+    <section class="surface-card" aria-label="Configurar nova análise">
+      <div>
+        <label class="field-label" for="folderInput">Pasta de fotos</label>
+        <div class="row">
+          <input type="text" id="folderInput" class="input input-grow" placeholder="Ex.: C:\Fotos\WhatsApp ou /mnt/onedrive/WhatsApp" />
+          <button type="button" class="btn" onclick="openBrowser('folderInput')">Escolher pasta</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <span class="field-label">Escopo da análise</span>
+          <div class="segmented" role="group" aria-label="Escopo da análise">
+            <button type="button" id="scopeAllBtn" class="active" onclick="setScope('all')">Pasta inteira</button>
+            <button type="button" id="scopeSampleBtn" onclick="setScope('sample')">Amostra</button>
+          </div>
+        </div>
+        <div id="sampleField" class="hidden">
+          <label class="field-label" for="sampleInput">Quantidade</label>
+          <input type="number" id="sampleInput" class="input" value="100" min="1" style="width:110px" />
+        </div>
+      </div>
+
+      <label class="option-row" for="useOcrCheck">
+        <input type="checkbox" id="useOcrCheck" />
+        <div>
+          <div style="font-size:14px; font-weight:500">Ler texto nas imagens (OCR)</div>
+          <div class="meta">Ajuda a encontrar mensagens sobre paisagens. A análise pode demorar mais.</div>
+        </div>
+      </label>
+
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="btn btn-primary" id="btnStartAnalysis" onclick="startAnalysis()">Analisar fotos</button>
+      </div>
+
+      <details class="adv-panel">
+        <summary>Configurações avançadas</summary>
+        <div class="stack-sm" style="margin-top:12px">
+          <div class="row" style="justify-content:space-between">
+            <label class="meta"><input type="checkbox" id="useClipCheck" checked /> Usar classificação visual de cenas e mensagens</label>
+            <div class="row">
+              <button type="button" class="btn btn-sm" onclick="applyPreset(0.65,0.40,0.60,0.55)">Equilibrado</button>
+              <button type="button" class="btn btn-sm" onclick="applyPreset(0.65,0.40,0.65,0.55)">Conservador</button>
+              <button type="button" class="btn btn-sm" onclick="applyPreset(0.65,0.40,0.56,0.55)">Agressivo</button>
+              <button type="button" class="btn btn-sm" onclick="saveCurrentConfig()">Salvar padrão</button>
+            </div>
+          </div>
+          <div class="sliders-grid">
+            <div class="slider-card">
+              <div class="slider-head"><span>Proteção de rostos</span><strong id="valFace">0.65</strong></div>
+              <input type="range" id="slFace" min="0.40" max="0.90" step="0.01" value="0.65" oninput="onSliderInput()" />
+              <div class="meta">Subir exige rosto mais nítido.</div>
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>Piso de revisão facial</span><strong id="valRev">0.40</strong></div>
+              <input type="range" id="slRev" min="0.20" max="0.60" step="0.01" value="0.40" oninput="onSliderInput()" />
+              <div class="meta">Usado quando a classificação visual está desligada.</div>
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>Corte de mensagens e fotos</span><strong id="valClip">0.60</strong></div>
+              <input type="range" id="slClip" min="0.50" max="0.80" step="0.01" value="0.60" oninput="onSliderInput()" />
+              <div class="meta">Subir envia mais dúvidas para Revisar.</div>
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>Proteção de documentos</span><strong id="valDoc">0.55</strong></div>
+              <input type="range" id="slDoc" min="0.40" max="0.80" step="0.01" value="0.55" oninput="onSliderInput()" />
+              <div class="meta">Descer protege mais comprovantes e receitas.</div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="stack-sm" aria-label="Sessões recentes">
+      <div class="row" style="justify-content:space-between">
+        <span class="field-label" style="margin:0">Sessões recentes</span>
+        <span class="meta">Retome uma revisão sem analisar novamente</span>
+      </div>
+      <div id="sessionsList" class="sessions-list"></div>
+    </section>
+  </main>
+
+  <!-- ================= ETAPA 2: ANÁLISE ================= -->
+  <section id="viewAnalyzing" class="center-shell hidden" aria-live="polite">
+    <div class="surface-card">
+      <h1 class="page-title" id="analyzingTitle">Analisando fotos</h1>
+      <div class="meta" id="analyzingFolder" style="word-break:break-all"></div>
+      <div id="analyzingPhase" style="font-size:14px"></div>
+      <div class="progress-track"><div class="progress-fill" id="analyzingBar"></div></div>
+      <div class="row" style="justify-content:space-between">
+        <span class="meta" id="analyzingCounts">0 / 0</span>
+        <span class="meta" id="analyzingEta">Calculando...</span>
+      </div>
+      <div class="meta" id="analyzingCurrent" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis"></div>
+      <div class="row" style="justify-content:flex-end; margin-top:8px">
+        <button type="button" class="btn btn-danger" id="btnStopJob" onclick="stopJob()">Parar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ETAPA 3: REVISÃO ================= -->
+  <section id="viewReview" class="hidden">
+    <header class="review-topbar">
+      <div class="review-folder">
+        <span class="review-folder-name" id="reviewFolderName"></span>
+        <span class="status-pill" id="reviewModeBadge">Análise rápida</span>
+      </div>
+      <div class="row">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openModal('slidersModal')">Ajustar limites</button>
+        <button type="button" class="btn btn-sm" onclick="goHome()">Nova análise</button>
+      </div>
+    </header>
+
+    <div class="review-body">
+      <div id="reviewWarnings" class="stack-sm"></div>
+
+      <nav class="tabs-bar" id="tabsBar" role="tablist" aria-label="Grupos de revisão"></nav>
+
+      <div id="keptSubfilters" class="subfilters hidden" aria-label="Filtrar fotos mantidas"></div>
+      <div id="reviewGroupBar" class="subfilters hidden" aria-label="Agrupar dúvidas por motivo"></div>
+      <div id="batchFeedback" class="notice notice-ok hidden" aria-live="polite"></div>
+
+      <div class="toolbar">
+        <select id="reasonFilter" class="select" aria-label="Filtrar por motivo" onchange="onReasonFilterChange()">
+          <option value="">Filtrar por motivo</option>
+        </select>
+        <input type="text" id="searchInput" class="input" style="max-width:260px" placeholder="Buscar arquivo ou subpasta..." oninput="renderGallery()" />
+        <select id="sortSelect" class="select" aria-label="Ordenar fotos" onchange="renderGallery()">
+          <option value="default">Ordenar: original</option>
+          <option value="score_asc">Menor sinal primeiro</option>
+          <option value="score_desc">Maior sinal primeiro</option>
+          <option value="size_desc">Maior arquivo</option>
+        </select>
+        <button type="button" class="btn btn-sm" onclick="selectVisible()">Selecionar visíveis</button>
+        <button type="button" class="btn btn-sm hidden" id="btnSelectAllFiltered" onclick="selectAllFiltered()">Selecionar todos do filtro</button>
+        <button type="button" class="btn btn-sm btn-keep hidden" id="btnPreserveGroup" onclick="preserveFilteredGroup()">Preservar este grupo</button>
+        <span class="meta" id="galleryMeta" style="margin-left:auto"></span>
+      </div>
+
+      <div id="galleryGrid" class="gallery-grid"></div>
+      <div id="galleryEmpty" class="empty-state hidden"></div>
+
+      <div class="row" style="justify-content:center">
+        <button type="button" class="btn hidden" id="btnLoadMore" onclick="loadMore()">Carregar mais fotos</button>
+      </div>
+    </div>
+
+    <div class="review-dock" aria-label="Ações de edição e plano de movimentação">
+      <div class="dock-inner">
+        <div id="dockEditBar" class="dock-edit-bar hidden">
+          <strong id="editSelectionLabel" style="font-size:14px"></strong>
+          <span id="hiddenSelectionNote" class="meta"></span>
+          <button type="button" class="btn btn-sm btn-keep" id="btnBatchKeep" onclick="applyBatch('Fotos_Outros')">Manter na origem</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btnBatchMove" onclick="applyBatch('Prints_Mensagens')">Incluir na movimentação</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="clearSelection()">Cancelar seleção</button>
+          <details style="margin-left:auto">
+            <summary class="meta" style="cursor:pointer; padding:4px 8px">Mais ações</summary>
+            <div class="row" style="margin-top:6px">
+              <button type="button" class="btn btn-sm" onclick="applyBatch('Documentos')">Proteger como documento</button>
+              <button type="button" class="btn btn-sm" onclick="applyBatch('Revisar')">Enviar para revisar</button>
+            </div>
+          </details>
+        </div>
+        <div class="dock-plan-bar">
+          <div class="stack-sm" style="gap:2px">
+            <div class="row">
+              <strong id="planSummaryText" style="font-size:14px">0 imagens serão movidas após confirmação</strong>
+              <span id="planKeptText" class="meta"></span>
+              <button type="button" class="btn btn-sm btn-ghost hidden" id="btnUndoEditQuiet" onclick="undoLastEdit()">Desfazer edição</button>
+            </div>
+            <span id="planSafetyNote" class="meta">Nenhuma foto será apagada pelo painel.</span>
+          </div>
+          <div class="row">
+            <span id="confirmBlockHint" class="meta hidden" style="color:var(--review)">Decida ou cancele a seleção antes de conferir.</span>
+            <button type="button" class="btn btn-primary" id="btnOpenConfirm" onclick="openConfirmView()">Conferir movimentação</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ETAPA 4: CONFIRMAÇÃO E RESULTADO ================= -->
+  <section id="viewConfirm" class="confirm-shell hidden">
+    <div class="row" style="justify-content:space-between">
+      <h1 class="page-title" id="confirmTitle">Conferir movimentação</h1>
+      <button type="button" class="btn btn-ghost" id="btnBackToReview" onclick="backToReview()">Voltar para revisão</button>
+    </div>
+
+    <div id="confirmFormBox" class="surface-card">
+      <div class="stack-sm">
+        <div class="meta">Pasta de origem</div>
+        <div id="confirmOrigin" style="font-size:14px; word-break:break-all"></div>
+      </div>
+
+      <div>
+        <label class="field-label" for="outDirInput">Pasta de destino (opcional — se vazio, cria pasta reversível ao lado da origem)</label>
+        <div class="row">
+          <input type="text" id="outDirInput" class="input input-grow" placeholder="Ex.: D:\Limpeza_WhatsApp ou /mnt/onedrive/Limpeza" />
+          <button type="button" class="btn" onclick="openBrowser('outDirInput')">Escolher destino</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <label class="meta"><input type="radio" name="actionMode" value="move" checked onchange="renderConfirmSummary()" /> <b>Mover</b> (reversível, sem exclusão definitiva)</label>
+          <label class="meta"><input type="radio" name="actionMode" value="copy" onchange="renderConfirmSummary()" /> Copiar (para teste)</label>
+        </div>
+        <label class="meta"><input type="checkbox" id="preserveSubCheck" checked /> Preservar subpastas</label>
+      </div>
+
+      <details class="adv-panel">
+        <summary>Personalizar pastas por categoria (padrão: Limpar mensagens)</summary>
+        <div class="stack-sm" style="margin-top:12px">
+          <div class="row">
+            <button type="button" class="btn btn-sm" onclick="presetCleanMessages()">Limpar mensagens (padrão)</button>
+            <button type="button" class="btn btn-sm" onclick="presetOnlyPrintsAndReview()">Mover Mensagens + Revisar</button>
+            <button type="button" class="btn btn-sm" onclick="presetSeparateFolders()">Todas em pastas separadas</button>
+          </div>
+          <div id="confirmMapGrid" class="map-grid"></div>
+        </div>
+      </details>
+
+      <div id="confirmBlockedWarn" class="notice notice-warn hidden"></div>
+
+      <table class="summary-table" aria-label="Resumo do plano de execução">
+        <thead>
+          <tr><th>Destino</th><th>Quantidade</th><th>Volume</th></tr>
+        </thead>
+        <tbody id="confirmTableBody"></tbody>
+      </table>
+
+      <div class="meta" id="confirmSpaceNote"></div>
+
+      <div class="row" style="justify-content:flex-end; margin-top:8px">
+        <button type="button" class="btn" onclick="backToReview()">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmExecute" onclick="executeConfirmedPlan()">Mover imagens</button>
+      </div>
+    </div>
+
+    <div id="confirmResultBox" class="surface-card hidden"></div>
+  </section>
+
+  <!-- ================= MODAIS ================= -->
+  <div id="browseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Escolher pasta">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>Escolher pasta</strong>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeModal('browseModal')">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <div class="row">
+          <button type="button" class="btn btn-sm" id="btnUpDir" onclick="browseDir(browseState.parent)">Subir</button>
+          <span class="meta" id="browseCurrent" style="word-break:break-all"></span>
+        </div>
+        <div id="browseList" class="stack-sm"></div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button type="button" class="btn btn-primary" onclick="selectCurrentDir()">Selecionar esta pasta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="slidersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ajustar limites">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>Ajustar limites de classificação</strong>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeModal('slidersModal')">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <p class="meta" style="margin:0">As alterações recalculam a revisão atual sem analisar a pasta novamente. Suas correções manuais são preservadas.</p>
+        <div class="row">
+          <label class="meta"><input type="checkbox" id="modalUseClip" checked onchange="syncModalSliders()" /> Usar classificação visual (CLIP)</label>
+        </div>
+        <div class="sliders-grid">
+          <div class="slider-card">
+            <div class="slider-head"><span>Proteção de rostos</span><strong id="mValFace">0.65</strong></div>
+            <input type="range" id="mSlFace" min="0.40" max="0.90" step="0.01" value="0.65" oninput="syncModalSliders()" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>Piso de revisão facial</span><strong id="mValRev">0.40</strong></div>
+            <input type="range" id="mSlRev" min="0.20" max="0.60" step="0.01" value="0.40" oninput="syncModalSliders()" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>Corte de mensagens</span><strong id="mValClip">0.60</strong></div>
+            <input type="range" id="mSlClip" min="0.50" max="0.80" step="0.01" value="0.60" oninput="syncModalSliders()" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>Proteção de documentos</span><strong id="mValDoc">0.55</strong></div>
+            <input type="range" id="mSlDoc" min="0.40" max="0.80" step="0.01" value="0.55" oninput="syncModalSliders()" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightboxModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ampliação da foto" onclick="closeLightbox()">
+    <div class="lightbox-shell" onclick="event.stopPropagation()">
+      <div class="lightbox-stage">
+        <img id="lightboxImg" class="lightbox-img hidden" src="" alt="" />
+        <div id="lightboxPlaceholder" class="lightbox-placeholder hidden">Sem miniatura local</div>
+        <div id="lightboxStatus" class="lightbox-status" aria-live="polite"></div>
+      </div>
+      <div id="lightboxCaption" style="font-size:14px; text-align:center"></div>
+      <div class="row" id="lightboxActions"></div>
+    </div>
+  </div>
+
+  <div id="ocrMissingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="OCR opcional não instalado">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>Leitura de texto (OCR) não instalada</strong>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeModal('ocrMissingModal')">Cancelar</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0; font-size:14px">O motor opcional de OCR não está instalado neste ambiente. Você pode continuar agora no modo rápido ou instalar o pacote opcional:</p>
+        <pre id="ocrInstallCmd" style="background:var(--bg); padding:12px; border-radius:8px; border:1px solid var(--divider); font-size:12px; white-space:pre-wrap; margin:0"></pre>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button type="button" class="btn" onclick="closeModal('ocrMissingModal')">Cancelar</button>
+          <button type="button" class="btn btn-primary" onclick="continueWithoutOcr()">Continuar sem OCR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="undoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Desfazer movimentação">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>Desfazer movimentação</strong>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="closeModal('undoModal')">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="undoCsvInput">Caminho do arquivo <code>registro.csv</code></label>
+        <input type="text" id="undoCsvInput" class="input" placeholder="Ex.: D:\Limpeza\registro.csv" />
+        <div id="undoResult" class="meta"></div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button type="button" class="btn" onclick="closeModal('undoModal')">Fechar</button>
+          <button type="button" class="btn btn-danger" onclick="runUndo()">Restaurar arquivos</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

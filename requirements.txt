@@ -1,0 +1,6 @@
+onnxruntime-directml
+numpy
+pillow
+pillow-heif
+tokenizers
+huggingface-hub

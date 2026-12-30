@@ -1,0 +1,26 @@
+# Ambiente virtual Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Modelo ONNX baixado automaticamente
+model.onnx
+models/
+
+# Pastas de saída de triagem, cache web e amostras locais
+Triagem_Teste_*/
+Triagem_Final_*/
+Triagem_Copia_*/
+OneDrive_*/
+.cache_triagem/
+config.json
+amostra_teste/
+*.zip
+
+# IDEs / Sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

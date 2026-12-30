@@ -1,0 +1,10 @@
+# Dependencias auxiliares do OCR opcional (RapidOCR ONNX).
+# Windows (preservando onnxruntime-directml):
+#   .venv\Scripts\python.exe -m pip install -r requirements-ocr.txt
+#   .venv\Scripts\python.exe -m pip install --no-deps rapidocr-onnxruntime
+# Debian / Linux:
+#   .venv/bin/python -m pip install rapidocr-onnxruntime
+pyclipper
+shapely
+opencv-python-headless
+six

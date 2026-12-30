@@ -1,0 +1,6 @@
+onnxruntime
+numpy
+pillow
+pillow-heif
+tokenizers
+huggingface-hub
